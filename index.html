@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boligprisestimator — Find den rigtige salgspris</title>
+  <meta name="description" content="Få et datadrevet prisestimat for din bolig baseret på offentlige handelsdata og din boligsstand.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text" id="loading-text">Beregner...</div>
+</div>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+          <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+      </div>
+      <div class="logo-text">Bolig<span>Estim</span></div>
+    </div>
+    <div style="font-size:0.78rem;color:rgba(255,255,255,0.45);letter-spacing:0.05em;">BASERET PÅ OFFENTLIGE HANDELSDATA</div>
+  </div>
+</header>
+
+<div class="progress-wrapper">
+  <div class="progress-inner">
+    <div class="steps-container">
+      <div class="step-item active" id="prog-1">
+        <div class="step-circle">1</div>
+        <div class="step-label">Din bolig</div>
+      </div>
+      <div class="step-connector" id="conn-1"></div>
+      <div class="step-item" id="prog-2">
+        <div class="step-circle">2</div>
+        <div class="step-label">Stand</div>
+      </div>
+      <div class="step-connector" id="conn-2"></div>
+      <div class="step-item" id="prog-3">
+        <div class="step-circle">3</div>
+        <div class="step-label">Mangler</div>
+      </div>
+      <div class="step-connector" id="conn-3"></div>
+      <div class="step-item" id="prog-4">
+        <div class="step-circle">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <div class="step-label">Resultat</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main class="main-container">
+
+<!-- TRIN 1: BOLIGOPLYSNINGER -->
+<div class="wizard-step active" id="step-1">
+  <div class="card">
+    <div class="card-title">Din bolig</div>
+    <div class="card-subtitle">Indtast din adresse — vi henter automatisk data fra BBR, hvor det er muligt.</div>
+
+    <div class="form-group">
+      <label class="form-label" for="address-input">
+        Adresse
+        <span class="help-icon" data-tip="Skriv vejadresse med husnummer. Vi autofuldfylder via DAWA og slår boligdata op i BBR.">?</span>
+      </label>
+      <div class="address-wrapper">
+        <input type="text" id="address-input" class="form-input" placeholder="F.eks. Vesterbrogade 45, 1620 København V" autocomplete="off" />
+        <div class="address-loading" id="address-loading"><div class="spinner"></div></div>
+        <div class="autocomplete-dropdown" id="autocomplete-dropdown"></div>
+      </div>
+    </div>
+
+    <div id="bbr-status-badge" class="bbr-badge bbr-badge-manual" style="display:none;">✏️ Ingen adresse valgt endnu</div>
+    <div id="pris-info" style="display:none;" class="alert alert-info"></div>
+
+    <div class="section-header" style="margin-top:24px;">Boligtype og størrelse</div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="boligtype">
+          Boligtype
+          <span class="help-icon" data-tip="Boligtypen påvirker m²-prisen markant. Ejerlejligheder handles typisk til højere m²-priser end villaer i samme område.">?</span>
+        </label>
+        <select id="boligtype" class="form-select">
+          <option value="">Vælg type...</option>
+          <option value="villa">Villa / enfamiliehus</option>
+          <option value="raekkehus">Rækkehus / dobbelthus</option>
+          <option value="lejlighed">Ejerlejlighed</option>
+          <option value="andel">Andelsbolig</option>
+          <option value="landejendom">Landejendom</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="areal">
+          Boligareal (m²)
+          <span class="help-icon" data-tip="Det beboede areal fra BBR. Inkluderer ikke kælder medmindre det er godkendt til beboelse.">?</span>
+        </label>
+        <input type="number" id="areal" class="form-input" placeholder="F.eks. 145" min="10" max="1000" />
+      </div>
+    </div>
+
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label class="form-label" for="byggeaar">Byggeår</label>
+        <input type="number" id="byggeaar" class="form-input" placeholder="F.eks. 1987" min="1700" max="2025" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="vaerelser">Antal værelser</label>
+        <input type="number" id="vaerelser" class="form-input" placeholder="F.eks. 5" min="1" max="20" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="badevaerelser">
+          Badeværelser
+          <span class="help-icon" data-tip="Ekstra badeværelser udover det første giver et tillæg på ca. 60.000 kr. per ekstra badeværelse.">?</span>
+        </label>
+        <select id="badevaerelser" class="form-select">
+          <option value="1">1 badeværelse</option>
+          <option value="2">2 badeværelser</option>
+          <option value="3">3 badeværelser</option>
+          <option value="4">4+ badeværelser</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="grund-group" class="form-group" style="display:none;">
+      <label class="form-label" for="grundareal">
+        Grundareal (m²)
+        <span class="help-icon" data-tip="Grundens størrelse har særlig betydning i byerne. En stor grund i attraktivt område kan løfte prisen markant.">?</span>
+      </label>
+      <input type="number" id="grundareal" class="form-input" placeholder="F.eks. 800" min="0" max="100000" />
+    </div>
+
+    <div class="section-header" style="margin-top:8px;">Energi og faciliteter</div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="energimaerke">
+          Energimærke
+          <span class="help-icon" data-tip="Energimærket er officielt og fremgår af BBR. A-mærker giver typisk en merpris på 5-10%. F og G giver fradrag da køber forventer at skulle energirenovere.">?</span>
+        </label>
+        <select id="energimaerke" class="form-select">
+          <option value="A2020">A2020 (bedste)</option>
+          <option value="A2015">A2015</option>
+          <option value="A2010">A2010</option>
+          <option value="A">A</option>
+          <option value="B">B</option>
+          <option value="C" selected>C (gennemsnit)</option>
+          <option value="D">D</option>
+          <option value="E">E</option>
+          <option value="F">F</option>
+          <option value="G">G (laveste)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="garage">
+          Garage / carport
+          <span class="help-icon" data-tip="En garage tilføjer typisk 80.000–150.000 kr. til salgsprisen.">?</span>
+        </label>
+        <select id="garage" class="form-select">
+          <option value="ingen">Ingen</option>
+          <option value="enkelt">Enkelt garage/carport</option>
+          <option value="dobbelt">Dobbelt garage</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        Ejerforening / grundejerforening
+        <span class="help-icon" data-tip="En høj månedlig ydelse til ejerforeningen øger købers samlede boligudgift og kan trække prisen ned.">?</span>
+      </label>
+      <div class="toggle-wrapper">
+        <label class="toggle">
+          <input type="checkbox" id="hoa-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label">Ja, boligen har ejerforening</span>
+      </div>
+      <div class="conditional-field" id="hoa-field">
+        <label class="form-label" for="hoa-ydelse">Månedlig ydelse (kr.)</label>
+        <input type="number" id="hoa-ydelse" class="form-input" placeholder="F.eks. 1500" min="0" />
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <div></div>
+      <button class="btn btn-primary" onclick="goToStep(2)">
+        Videre: Stand og forbedringer
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TRIN 2: STAND OG FORBEDRINGER -->
+<div class="wizard-step" id="step-2">
+  <div class="card">
+    <div class="card-title">Stand og forbedringer</div>
+    <div class="card-subtitle">Fortæl os om boligens stand og eventuelle renoveringer.</div>
+
+    <div class="section-header">Generelt vedligeholdelsesniveau</div>
+    <div class="form-group">
+      <label class="form-label">
+        Boligens generelle stand?
+        <span class="help-icon" data-tip="Velholdte boliger sælges typisk til 2-5% mere end sammenlignelige boliger i gennemsnitlig stand.">?</span>
+      </label>
+      <div class="radio-group">
+        <div class="radio-option">
+          <input type="radio" name="vedligehold" id="ved-daarligt" value="daarligt" />
+          <label for="ved-daarligt">😟 Dårligt</label>
+        </div>
+        <div class="radio-option">
+          <input type="radio" name="vedligehold" id="ved-gennemsnitligt" value="gennemsnitligt" checked />
+          <label for="ved-gennemsnitligt">😐 Gennemsnitligt</label>
+        </div>
+        <div class="radio-option">
+          <input type="radio" name="vedligehold" id="ved-velholdt" value="velholdt" />
+          <label for="ved-velholdt">😊 Velholdt</label>
+        </div>
+        <div class="radio-option">
+          <input type="radio" name="vedligehold" id="ved-fremragende" value="fremragende" />
+          <label for="ved-fremragende">🌟 Fremragende</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-top:24px;">
+      <label class="form-label" for="curb-appeal">
+        Fremtoning udefra (curb appeal)
+        <span class="help-icon" data-tip="Det første indtryk er afgørende. Velplejet have, pæn indgang og flot facade kan give et tillæg på op til 3%.">?</span>
+      </label>
+      <div class="slider-wrapper">
+        <input type="range" id="curb-appeal" class="form-slider" min="1" max="5" value="3" step="1" />
+        <div class="slider-labels">
+          <span>😞 Trænger til kærlighed</span>
+          <span id="curb-appeal-display" class="slider-value">3</span>
+          <span>😍 Fremragende</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-header" style="margin-top:28px;">Renoveringer de seneste 5 år</div>
+    <p style="font-size:0.85rem;color:#6B7280;margin-bottom:16px;">Sæt kryds ved foretagne renoveringer. Nyere renoveringer tæller mere end ældre.</p>
+
+    <div class="checkbox-grid">
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-koekken" class="renovering-checkbox" value="koekken" />
+        <label for="ren-koekken">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🍳 Køkken</div><div style="font-size:0.75rem;">Nyt eller renoveret køkken</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-badevarelse" class="renovering-checkbox" value="badevarelse" />
+        <label for="ren-badevarelse">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🚿 Badeværelse</div><div style="font-size:0.75rem;">Nyt eller renoveret bad</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-tag" class="renovering-checkbox" value="tag" />
+        <label for="ren-tag">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🏠 Tag</div><div style="font-size:0.75rem;">Nyt tag eller tagbelægning</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-vinduer" class="renovering-checkbox" value="vinduer" />
+        <label for="ren-vinduer">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🪟 Vinduer</div><div style="font-size:0.75rem;">Nye energivinduer</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-gulve" class="renovering-checkbox" value="gulve" />
+        <label for="ren-gulve">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🪵 Gulve</div><div style="font-size:0.75rem;">Nye gulve eller lakering</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-facade" class="renovering-checkbox" value="facade" />
+        <label for="ren-facade">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🧱 Facade/isolering</div><div style="font-size:0.75rem;">Ny facade eller efterisolering</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-tilbygning" class="renovering-checkbox" value="tilbygning" />
+        <label for="ren-tilbygning">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🔨 Tilbygning</div><div style="font-size:0.75rem;">Godkendt udvidelse</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="ren-vvs" class="renovering-checkbox" value="vvs" />
+        <label for="ren-vvs">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🔧 VVS / varme</div><div style="font-size:0.75rem;">Ny varmekilde, radiator eller rør</div></div>
+        </label>
+        <select class="renovering-year severity-select" style="display:none;">
+          <option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+          <option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-header" style="margin-top:28px;">Tilstands- og el-rapport</div>
+
+    <div class="form-group">
+      <label class="form-label">
+        Foreligger der en tilstandsrapport?
+        <span class="help-icon" data-tip="K3-karakterer (alvorlige) i tilstandsrapporten kan reducere prisen markant og afskrække købere.">?</span>
+      </label>
+      <div class="toggle-wrapper">
+        <label class="toggle">
+          <input type="checkbox" id="tilstand-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label">Ja, der foreligger en tilstandsrapport</span>
+      </div>
+      <div class="conditional-field" id="tilstand-field">
+        <label class="form-label" for="tilstand-niveau">Samlet kritisk niveau</label>
+        <select id="tilstand-niveau" class="form-select">
+          <option value="ingen">Ingen / kun K0–K1 (kosmetiske)</option>
+          <option value="let">Let kritisk — K2 (vedligeholdelseskrævende)</option>
+          <option value="alvorlig">Alvorlig — K3 (kræver udbedring nu)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Foreligger der en gyldig el-installationsrapport?</label>
+      <div class="toggle-wrapper">
+        <label class="toggle">
+          <input type="checkbox" id="el-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label">Ja, el-rapporten er opdateret</span>
+      </div>
+      <div class="conditional-field" id="el-field">
+        <div class="alert alert-success">✅ En gyldig el-rapport giver køber tryghed og øger salgschancen.</div>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-secondary" onclick="goToStep(1)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        Tilbage
+      </button>
+      <button class="btn btn-primary" onclick="goToStep(3)">
+        Videre: Kendte problemer
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TRIN 3: KENDTE PROBLEMER -->
+<div class="wizard-step" id="step-3">
+  <div class="card">
+    <div class="card-title">Kendte problemer</div>
+    <div class="card-subtitle">Vær ærlig — du har oplysningspligt som sælger, og kendte fejl vil fremgå af tilstandsrapporten.</div>
+
+    <div class="alert alert-warning" style="margin-bottom:20px;">
+      <span>⚠️</span>
+      <span>Kendte fejl skal oplyses til køber. Ærlighed nu giver bedre prissætning og færre fortrydelseskrav efterfølgende.</span>
+    </div>
+
+    <div class="section-header">Kendte fejl og mangler</div>
+    <p style="font-size:0.85rem;color:#6B7280;margin-bottom:16px;">Angiv om manglen er mindre (nemt udbedret) eller alvorlig (kræver større arbejde).</p>
+
+    <div class="checkbox-grid">
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-tag" class="mangel-checkbox" value="tag" />
+        <label for="mangel-tag">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🏠 Tagproblemer</div><div style="font-size:0.75rem;">Utætheder, rådne spær, manglende tagsten</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Mindre (lokal skade)</option>
+          <option value="major">Alvorlig (nyt tag nødvendigt)</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-fundament" class="mangel-checkbox" value="fundament" />
+        <label for="mangel-fundament">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🏗️ Fundament/mure</div><div style="font-size:0.75rem;">Revner, sætninger, konstruktionsproblemer</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Mindre (overfladisk)</option>
+          <option value="major">Alvorlig (strukturelt problem)</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-vvs" class="mangel-checkbox" value="vvs" />
+        <label for="mangel-vvs">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🔧 VVS-problemer</div><div style="font-size:0.75rem;">Utætte rør, dårlig vandtryk, gammel installation</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Mindre (enkelt reparation)</option>
+          <option value="major">Alvorlig (skal udskiftes)</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-el" class="mangel-checkbox" value="el" />
+        <label for="mangel-el">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">⚡ El-installation</div><div style="font-size:0.75rem;">Gammel/ikke godkendt el, fejl i el-rapport</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Mindre (opdatering nødvendig)</option>
+          <option value="major">Alvorlig (komplet udskiftning)</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-fugt" class="mangel-checkbox" value="fugt" />
+        <label for="mangel-fugt">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">💧 Fugt / skimmel</div><div style="font-size:0.75rem;">Synlig fugt, skimmelsvamp, opstigende grundfugt</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Mindre (overfladisk, isoleret)</option>
+          <option value="major">Alvorlig (gennemgående fugtproblem)</option>
+        </select>
+      </div>
+      <div class="checkbox-card">
+        <input type="checkbox" id="mangel-varme" class="mangel-checkbox" value="varme" />
+        <label for="mangel-varme">
+          <div class="checkbox-indicator"></div>
+          <div><div style="font-weight:600;color:#1A2E4A;">🌡️ Varmeanlæg</div><div style="font-size:0.75rem;">Gammelt anlæg, dårlig varmefordeling</div></div>
+        </label>
+        <select class="severity-select" style="display:none;">
+          <option value="minor">Slidt men fungerende</option>
+          <option value="major">Defekt / skal udskiftes</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-header" style="margin-top:28px;">Juridiske forhold</div>
+
+    <div class="form-group">
+      <label class="form-label">
+        Ikke-anmeldte byggearbejder?
+        <span class="help-icon" data-tip="Tilbygninger, garager eller ombygninger der ikke er anmeldt til kommunen kan medføre krav om lovliggørelse eller nedrivning, hvilket skræmmer køber.">?</span>
+      </label>
+      <div class="toggle-wrapper">
+        <label class="toggle">
+          <input type="checkbox" id="ulovligt-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label">Ja, der er ikke-anmeldte byggearbejder</span>
+      </div>
+      <div class="conditional-field" id="ulovligt-field">
+        <div class="alert alert-warning">⚠️ Ikke-anmeldte arbejder kan reducere prisen med 50.000–150.000 kr. og forlænge salgstiden markant.</div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        Servitutter eller andre byrder?
+        <span class="help-icon" data-tip="Servitutter er tinglyste begrænsninger på ejendommen — f.eks. forbud mod erhverv, pligt til at holde hegn, eller andres ret til at færdes over grunden.">?</span>
+      </label>
+      <div class="toggle-wrapper">
+        <label class="toggle">
+          <input type="checkbox" id="servitut-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label">Ja, der er servitutter eller byrder</span>
+      </div>
+      <div class="conditional-field" id="servitut-field">
+        <div class="alert alert-warning">ℹ️ Væsentlige servitutter kan påvirke købers muligheder og dermed prisen.</div>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-secondary" onclick="goToStep(2)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        Tilbage
+      </button>
+      <button class="btn btn-primary" onclick="goToResults()" style="background:#1A2E4A;">
+        Beregn mit prisestimat
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTATPANEL -->
+<div class="wizard-step" id="step-results">
+
+  <div class="result-hero">
+    <div class="result-label">Anbefalet udbudspris</div>
+    <div style="font-family:'Cormorant Garamond',serif;font-size:1rem;color:rgba(255,255,255,0.55);margin-bottom:4px;position:relative;z-index:1;" id="result-address"></div>
+    <div class="result-range" id="result-range-text">Beregner interval...</div>
+    <div class="result-price" id="result-price">–</div>
+    <div class="result-price-sub">Estimeret markedspris inkl. alle faktorer</div>
+    <div class="result-meta" id="result-meta-text">Indlæser data...</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Faktorbeskrivelse</div>
+    <div class="card-subtitle">Sådan påvirker de enkelte faktorer dit estimat</div>
+    <div class="faktorer-grid" id="faktorer-container">
+      <div style="color:#9CA3AF;font-size:0.85rem;grid-column:1/-1;text-align:center;padding:20px;">Indlæser faktorer...</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-header">Opsummering</div>
+    <div class="resume-box" id="resume-text">Beregner resumé...</div>
+  </div>
+
+  <div class="card">
+    <div class="disclaimer">
+      <div class="disclaimer-icon">ℹ️</div>
+      <div>
+        <strong>Ansvarsfraskrivelse:</strong> Dette estimat er vejledende og baseret på offentligt tilgængelige handelsdata samt dine egne oplysninger. Estimatet erstatter ikke en professionel vurdering fra en autoriseret ejendomsmægler, som vil foretage en formel Comparative Market Analysis (CMA) med lokalkendskab. Vi anbefaler altid at indhente mindst to mæglervurderinger. Se aktuelle handlede priser på <a href="https://www.boligsiden.dk" target="_blank" rel="noopener" style="color:#C4922A;text-decoration:underline;">Boligsiden.dk</a>.
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-group">
+    <button class="btn btn-secondary" onclick="startOver()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.07"/></svg>
+      Start forfra
+    </button>
+    <button class="btn btn-navy" onclick="printResults()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      Udskriv estimat
+    </button>
+  </div>
+
+</div>
+
+</main>
+<script src="app.js"></script>
+</body>
+</html>

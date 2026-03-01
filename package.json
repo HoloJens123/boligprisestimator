@@ -1,0 +1,14 @@
+{
+  "name": "boligprisestimator",
+  "version": "1.0.0",
+  "description": "Dansk boligprisestimator med DAWA, BBR og Tinglysning integration",
+  "scripts": {
+    "dev": "netlify dev"
+  },
+  "dependencies": {
+    "@netlify/functions": "^2.0.0"
+  },
+  "devDependencies": {
+    "netlify-cli": "^17.0.0"
+  }
+}
